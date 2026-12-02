@@ -1,5 +1,7 @@
 # Add-on RuFaS — Otimização do Formulador de Dieta
 
+> **Branch `pulp-simplex-nasem`:** o artefato principal passou a ser o `SimplexRationOptimizer` (PuLP + método simplex, só restrições NASEM do RuFaS), no lugar do SLP. A comparação é SLSQP × simplex. Resultados em `docs/RELATORIO.md` e `scenarios/fazendas/README.md`. As menções ao SLP abaixo descrevem a branch `integracao-rufas`.
+
 > Documento de escopo do projeto da disciplina. Serve como contexto para a equipe e para IAs de apoio.
 
 ---
@@ -259,13 +261,16 @@ Comparar o custo da dieta do **baseline (SLSQP)** com o da **PL**, nos mesmos an
 
 1. **Setup:** ambiente Python (`.venv` na raiz), rodar o RuFaS de exemplo, entender saídas. ✅
 2. **Modelagem:** formulação da PL e linearização das restrições NASEM/NRC (SLP sobre as funções do RuFaS). ✅
-3. **Instrumentar o baseline:** registrar tempo, iterações, sucesso, DMI e custo por formulação (`addon_rufas/instrument.py`). ✅ Faltam re-tentativas e fallback.
+3. **Instrumentar o baseline:** registrar tempo, iterações, sucesso, DMI e custo por formulação (`addon_rufas/instrument.py`), inclusive re-tentativas, cortes de leite e fallback. ✅
 4. **Artefato:** `LinearRationOptimizer`, validado contra o SLSQP em problemas com alimentos reais da biblioteca NASEM/NRC (`tests/`). ✅
 5. **Integração:** runner que injeta o otimizador no RuFaS sem editá-lo. ✅
-6. **Preços CEPEA** (M6). ⏳
-7. **Bateria de experimentos:** baseline × PL nas fazendas fornecidas pelo professor. ⏳ (aguardando as fazendas)
-8. **Análise comparativa e econômica, e relatório.** ⏳
-9. *(Extensão)* M5 (formulação diária/por animal) e M7, se sobrar tempo.
+6. **Preços CEPEA** (M6). ✅ Leite e milho do CEPEA, preços de Goiás e a planilha da turma convertida para R$/kg MS (`scenarios/precos/`). Sem notas fiscais; premix provisório.
+7. **Bateria de experimentos:** baseline × PL. ✅ O professor não vai enviar fazendas; foram usadas 8 fazendas montadas com os exemplos do RuFaS e preços brasileiros (`scenarios/fazendas/`), com 312 formulações pareadas.
+8. **Análise comparativa e econômica, e relatório.** ✅ [`docs/RELATORIO.md`](docs/RELATORIO.md), com sensibilidade a ±10% e ±20% nos preços.
+9. **Modelo NRC clássico em PuLP** (R5, R8): `addon_rufas/nrc_lp.py`, com preços-sombra e diagnóstico de inviabilidade. ✅
+10. **Análise de sensibilidade** (R3) e **interface** (R6): `addon_rufas/web.py`. ✅
+11. **Documentação** (R7): [`docs/DOCUMENTACAO.md`](docs/DOCUMENTACAO.md) e [`README.md`](README.md). ✅
+12. *(Extensão)* M5 (formulação diária/por animal) e M7, se sobrar tempo.
 
 ---
 
@@ -273,7 +278,7 @@ Comparar o custo da dieta do **baseline (SLSQP)** com o da **PL**, nos mesmos an
 
 - ~~O foco é solver ou modelagem?~~ **Definido:** modelo linear (PL), integrado e comparado com o RuFaS, com análise econômica. Confirmar se a **formulação por animal/diária (M5)** entra no escopo.
 - ~~PuLP: obrigatório?~~ **Decidido:** modelo linear clássico NRC em **PuLP** como artefato principal e base da sensibilidade; o SLP/HiGHS atual fica como ponte fiel ao RuFaS para a comparação econômica.
-- ~~Interface (R6)~~ **Decidido:** web local com **Streamlit**.
+- ~~Interface (R6)~~ **Decidido:** web local. O plano era Streamlit, mas a interface foi feita em **Flask** (`addon_rufas/web.py`) e foi mantida.
 - ~~"Livro de análise de sensibilidade"~~ **Decidido:** o professor não vai indicar o título. Usa-se a teoria padrão de sensibilidade em PL (preço-sombra, custo reduzido, faixas de validade de custo e de lado direito, análise de cenários) e cita-se a fonte usada no relatório.
 - Formulação **por animal** ou por **baia/grupo**?
 - Padrões: anotações citam "NRC 2021" e "MASEM 2021" — o RuFaS implementa **NRC 2001** e **NASEM 2021**.
@@ -321,6 +326,8 @@ Comparar o custo da dieta do **baseline (SLSQP)** com o da **PL**, nos mesmos an
 
 O LP nunca custa mais que o SLSQP e chega a ~2% menos onde o SLSQP para em ótimo local. O custo do SLSQP muda entre execuções (chute inicial aleatório, ponto fraco 1); o do LP é idêntico (teste de determinismo). Se a exigência é impossível, o LP devolve `success = False`.
 
+**Com 100 sementes do SLSQP** (`tests/benchmark_seeds.py`): o LP empata com o **melhor** SLSQP em 5 dos 6 casos e fica 0,65% abaixo de todas as 100 execuções no NASEM ×1,2. Contra a média do SLSQP, ele é de 0 a 1,3% mais barato. O SLSQP varia até 3% entre sementes. Tabela completa na seção 5 de [`docs/DOCUMENTACAO.md`](docs/DOCUMENTACAO.md).
+
 ### Fazenda de exemplo, 39 formulações pareadas (mesmo problema nos dois)
 
 | Grupo | LP mais barato | LP mais caro (>0,1%) | Economia média | Velocidade (SLSQP/LP) |
@@ -332,7 +339,7 @@ O LP nunca custa mais que o SLSQP e chega a ~2% menos onde o SLSQP para em ótim
 Sucesso: 100% nos dois. Iterações: LP ~3, SLSQP 5 a 8.
 
 ### Ressalvas
-- Os preços do exemplo são genéricos (0,01 a 1,0 por kg), então o **ganho econômico real só aparece com os preços CEPEA** e as fazendas do professor. Os números acima validam a correção e a velocidade, não a economia.
+- Os preços do exemplo são genéricos (0,01 a 1,0 por kg). O resultado com preços brasileiros, em 8 fazendas, está em [`scenarios/fazendas/README.md`](scenarios/fazendas/README.md). Ali apareceu um ótimo local com uma partida só (+10% numa formulação), e por isso o SLP agora usa 3 partidas.
 - Para restrições não lineares (energia, proteína) o SLP converge a um ótimo **local**, não global; a garantia de ótimo global vale para a parte linear.
-- Quando o problema é inviável, o LP reporta falha, mas ainda não devolve o ponto "mais próximo de viável" (diagnóstico M4 completo fica pendente).
-- Ainda não medidos: re-tentativas e fallback do baseline, que a análise comparativa final precisa incluir.
+- Quando o problema é inviável, o SLP reporta falha, mas não devolve o ponto "mais próximo de viável". O modelo NRC em PuLP já tem esse diagnóstico: um PL elástico que diz quanto falta de cada nutriente.
+- Re-tentativas e fallback medidos: nenhum evento nas 8 fazendas.

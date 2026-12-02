@@ -6,3 +6,5 @@ results/
 *.pdf
 graphify-out/
 .claude/
+SLIDES.md
+~$*
