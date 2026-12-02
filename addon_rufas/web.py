@@ -182,7 +182,7 @@ BINDING_TOLERANCE = 5e-4
 
 # The optimizers patch scipy's ``minimize`` and the page changes the process
 # cwd, both process-wide, so Flask's request threads must take turns.
-# ponytail: one global lock, a process pool if several users run at once.
+# One lock is enough for a single user; several users at once would need a process pool.
 _SOLVER_LOCK = threading.Lock()
 
 
